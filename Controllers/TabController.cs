@@ -1,6 +1,7 @@
 ﻿using Azure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using PennyMonster.DTOs;
 using PennyMonster.Enums;
 using PennyMonster.Services;
@@ -10,6 +11,7 @@ namespace PennyMonster.Controllers
     [Authorize]
     [ApiController]
     [Route("api/[controller]")]
+    [EnableRateLimiting("TokenLimit")]
     public class TabController(ITabService tabService, IUserService currentUser): ControllerBase
     {
         [HttpGet]

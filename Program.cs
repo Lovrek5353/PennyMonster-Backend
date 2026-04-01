@@ -7,7 +7,10 @@ using PennyMonster.Data;
 using PennyMonster.Middleware;
 using PennyMonster.Services;
 using PennyMonster.Validators;
+using Serilog;
+using System.Security.Claims;
 using System.Text;
+using System.Threading.RateLimiting;
 
 namespace PennyMonster
 {
@@ -16,6 +19,15 @@ namespace PennyMonster
         public static void Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
+
+            builder.Host.UseSerilog((context, loggerConfig) =>
+            {
+                loggerConfig
+                    .ReadFrom.Configuration(context.Configuration)
+                    .WriteTo.Console()
+                    // This creates a new file every day! (e.g., logs/log-20240401.txt)
+                    .WriteTo.File("logs/log-.txt", rollingInterval: RollingInterval.Day);
+            });
 
             builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 .AddJwtBearer(options =>
@@ -91,6 +103,42 @@ namespace PennyMonster
             builder.Services.AddValidatorsFromAssemblyContaining<TransactionCreateDtoValidator>();
             builder.Services.AddAuthorization();
 
+            // --- DEPENDENCY INJECTION ---
+
+            builder.Services.AddRateLimiter(options =>
+            {
+                // Return a 429 Too Many Requests status code
+                options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+                // What happens when a user gets blocked? We return a clean JSON message.
+                options.OnRejected = async (context, token) =>
+                {
+                    context.HttpContext.Response.ContentType = "application/json";
+                    await context.HttpContext.Response.WriteAsync(
+                        "{\"status\": 429, \"title\": \"Too Many Requests\", \"detail\": \"You have exceeded your API limit. Please try again in a minute.\"}",
+                        cancellationToken: token);
+                };
+
+                // Create a policy named "TokenLimit"
+                options.AddPolicy("TokenLimit", httpContext =>
+                {
+                    // Try to get the UserId from the JWT. If they aren't logged in, fall back to their IP address.
+                    var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                                 ?? httpContext.Connection.RemoteIpAddress?.ToString()
+                                 ?? "anonymous";
+
+                    return RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: userId,
+                        factory: partition => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 100, // Maximum 100 requests...
+                            Window = TimeSpan.FromMinutes(1), // ...per 1 minute
+                            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                            QueueLimit = 0 // Do not queue excess requests, reject them immediately
+                        });
+                });
+            });
+
             var app = builder.Build();
 
             if (app.Environment.IsDevelopment())
@@ -101,10 +149,14 @@ namespace PennyMonster
 
             app.UseHttpsRedirection();
 
+            app.UseSerilogRequestLogging();
+
             app.UseMiddleware<GlobalExceptionMiddleware>();
 
             app.UseAuthentication();
             app.UseAuthorization();
+
+            app.UseRateLimiter();
 
             app.MapControllers();
 

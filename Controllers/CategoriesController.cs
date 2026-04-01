@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using PennyMonster.DTOs;
 using PennyMonster.Models;
 using PennyMonster.Services;
@@ -9,6 +10,7 @@ namespace PennyMonster.Controllers;
 [Authorize]
 [ApiController]
 [Route("api/[controller]")]
+[EnableRateLimiting("TokenLimit")]
 public class CategoriesController(ICategoryService categoryService, IUserService currentUser) : ControllerBase
 {
     [HttpGet]
