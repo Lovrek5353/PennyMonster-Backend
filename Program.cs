@@ -146,6 +146,22 @@ namespace PennyMonster
             builder.Services.AddHealthChecks()
                 .AddSqlServer(connectionString, name: "SQL Server");
 
+
+            builder.Services.AddOutputCache(options =>
+            {
+                // Create a specific policy named "UserIsolatedCache"
+                options.AddPolicy("UserIsolatedCache", policyBuilder =>
+                    policyBuilder
+                        .Expire(TimeSpan.FromSeconds(60)) 
+                                                          
+                        .VaryByValue(context =>
+                        {
+                            var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous";
+                            return new KeyValuePair<string, string>("UserId", userId);
+                        })
+                );
+            });
+
             var app = builder.Build();
 
             if (app.Environment.IsDevelopment())
@@ -164,6 +180,8 @@ namespace PennyMonster
             app.UseAuthorization();
 
             app.UseRateLimiter();
+
+            app.UseOutputCache();
 
             app.MapHealthChecks("/api/health", new HealthCheckOptions
             {

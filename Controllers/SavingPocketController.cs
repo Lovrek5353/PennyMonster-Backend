@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.AspNetCore.RateLimiting;
 using PennyMonster.DTOs;
 using PennyMonster.Enums;
@@ -14,6 +15,8 @@ namespace PennyMonster.Controllers
     public class SavingPocketController(ISavingPocketService savingPocketService, IUserService currentUser) : ControllerBase
     {
         [HttpGet]
+        [OutputCache(PolicyName = "UserIsolatedCache")]
+
         public async Task<IActionResult> GetSavingPockets
             (
                 [FromQuery] int page = 1,

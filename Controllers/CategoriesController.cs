@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.AspNetCore.RateLimiting;
 using PennyMonster.DTOs;
 using PennyMonster.Models;
@@ -14,6 +15,7 @@ namespace PennyMonster.Controllers;
 public class CategoriesController(ICategoryService categoryService, IUserService currentUser) : ControllerBase
 {
     [HttpGet]
+    [OutputCache(PolicyName = "UserIsolatedCache")]
     public async Task<IActionResult> Get()
     {
         var activeUserId = await currentUser.GetUserIdAsync();

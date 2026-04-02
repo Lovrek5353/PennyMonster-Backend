@@ -1,6 +1,7 @@
 ﻿using Azure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.AspNetCore.RateLimiting;
 using PennyMonster.DTOs;
 using PennyMonster.Enums;
@@ -15,6 +16,8 @@ namespace PennyMonster.Controllers
     public class TabController(ITabService tabService, IUserService currentUser): ControllerBase
     {
         [HttpGet]
+        [OutputCache(PolicyName = "UserIsolatedCache")]
+
         public async Task<IActionResult> GetTabs(
             [FromQuery] int pageNumber = 1,
             [FromQuery] int pageSize = 20,
