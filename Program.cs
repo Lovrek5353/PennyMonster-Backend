@@ -1,5 +1,6 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi; 
@@ -10,6 +11,7 @@ using PennyMonster.Validators;
 using Serilog;
 using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
 using System.Threading.RateLimiting;
 
 namespace PennyMonster
@@ -139,6 +141,11 @@ namespace PennyMonster
                 });
             });
 
+            var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+
+            builder.Services.AddHealthChecks()
+                .AddSqlServer(connectionString, name: "SQL Server");
+
             var app = builder.Build();
 
             if (app.Environment.IsDevelopment())
@@ -157,6 +164,28 @@ namespace PennyMonster
             app.UseAuthorization();
 
             app.UseRateLimiter();
+
+            app.MapHealthChecks("/api/health", new HealthCheckOptions
+            {
+                ResponseWriter = async (context, report) =>
+                {
+                    context.Response.ContentType = "application/json";
+
+                    var response = new
+                    {
+                        Status = report.Status.ToString(),
+                        Checks = report.Entries.Select(e => new
+                        {
+                            Component = e.Key,
+                            Status = e.Value.Status.ToString(),
+                            Description = e.Value.Description
+                        }),
+                        Duration = report.TotalDuration
+                    };
+
+                    await context.Response.WriteAsync(JsonSerializer.Serialize(response));
+                }
+            });
 
             app.MapControllers();
 
