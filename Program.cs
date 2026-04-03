@@ -8,6 +8,7 @@ using PennyMonster.Data;
 using PennyMonster.Middleware;
 using PennyMonster.Services;
 using PennyMonster.Validators;
+using PennyMonster.Workers;
 using Serilog;
 using System.Security.Claims;
 using System.Text;
@@ -145,6 +146,8 @@ namespace PennyMonster
 
             builder.Services.AddHealthChecks()
                 .AddSqlServer(connectionString, name: "SQL Server");
+
+            builder.Services.AddHostedService<DailyStatusWorker>();
 
 
             builder.Services.AddOutputCache(options =>

@@ -209,5 +209,25 @@ namespace PennyMonster.Services
                 return false;
             }
         }
+        public async Task ProcessOverdueTabsAsync()
+        {
+            var today = DateTime.UtcNow;
+
+            // 1. Find all Tabs that are 'Active' but the DueDate has passed
+            var overdueTabs = await context.Tabs
+                .Where(t => t.Status == TabStatus.Active && t.DueDate < today)
+                .ToListAsync();
+
+            if (!overdueTabs.Any()) return;
+
+            // 2. Update their status
+            foreach (var tab in overdueTabs)
+            {
+                tab.MarkAsOverdue();
+            }
+
+            // 3. Save all changes in one transaction
+            await context.SaveChangesAsync();
+        }
     }
 }
