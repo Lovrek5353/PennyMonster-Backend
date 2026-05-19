@@ -17,5 +17,6 @@ namespace PennyMonster.Services
         Task <TabDto?> UpdateTabAsync(Guid userId, Guid id, TabUpdateDto tabDto);
         Task <TabDto?> GetTabByIdAsync(Guid userId, Guid id);
         Task <bool> UpdateTabStatusAsync(Guid userId, Guid id, TabStatus newStatus);
+        Task ProcessOverdueTabsAsync();
     }
 }

@@ -30,15 +30,15 @@ namespace PennyMonster.Models
 
         public ICollection<Transaction> Transactions { get; set; } = new List<Transaction>();
 
-        // --- 1. CONSTRUCTORS ---
         protected SavingPocket() { }
 
-        public SavingPocket(Guid userId, string name, decimal targetAmount)
+        public SavingPocket(Guid userId, string name, decimal targetAmount, DateTime targetDate)
         {
             UserId = userId;
             Name = name;
             TargetAmount = targetAmount;
             CurrentBalance = 0.00m;
+            TargetDate = targetDate;
             SavingPocketStatus = SavingPocketStatus.Active;
         }
 
@@ -61,7 +61,7 @@ namespace PennyMonster.Models
             }
         }
 
-        public void ApplyPaymnet(decimal amount)
+        public void ApplyPayment(decimal amount)
         {
             if (SavingPocketStatus != SavingPocketStatus.Active)
                 throw new InvalidOperationException("Cannot apply payment to a non-active saving pocket.");
@@ -81,6 +81,7 @@ namespace PennyMonster.Models
             if (SavingPocketStatus != SavingPocketStatus.Active)
                 throw new InvalidOperationException("Cannot update payment on a non-active saving pocket.");
             CurrentBalance = CurrentBalance - oldAmount + newAmount;
+            EvaluateTargetStatus();
         }
         public void UpdateTargetAmount(decimal newTargetAmount)
         {

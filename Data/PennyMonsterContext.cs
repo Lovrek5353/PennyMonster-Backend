@@ -5,12 +5,12 @@ namespace PennyMonster.Data;
 
 public class PennyMonsterContext(DbContextOptions<PennyMonsterContext> options) : DbContext(options)
 {
-    public DbSet<User> Users => Set<User>();
-    public DbSet<Category> Categories => Set<Category>();
-    public DbSet<Transaction> Transactions => Set<Transaction>();
-    public DbSet<Tab> Tabs => Set<Tab>();
-    public DbSet<SavingPocket> SavingPockets => Set<SavingPocket>();
-    public DbSet<Subscription> Subscriptions => Set<Subscription>();
+    public virtual DbSet<User> Users => Set<User>();
+    public virtual DbSet<Category> Categories => Set<Category>();
+    public virtual DbSet<Transaction> Transactions => Set<Transaction>();
+    public virtual DbSet<Tab> Tabs => Set<Tab>();
+    public virtual DbSet<SavingPocket> SavingPockets => Set<SavingPocket>();
+    public virtual DbSet<Subscription> Subscriptions => Set<Subscription>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

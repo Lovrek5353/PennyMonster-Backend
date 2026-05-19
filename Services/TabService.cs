@@ -2,11 +2,13 @@
 using PennyMonster.Data;
 using PennyMonster.DTOs;
 using PennyMonster.Enums;
+using PennyMonster.Exceptions;
 using PennyMonster.Models;
+using Serilog.Core;
 
 namespace PennyMonster.Services
 {
-    public class TabService(PennyMonsterContext context) : ITabService
+    public class TabService(PennyMonsterContext context, ILogger<TabService> logger) : ITabService
     {
         public async Task<(IEnumerable<TabDto> Tabs, int TotalCount)> GetTabsAsync(Guid userId, int pageNumber, int pageSize, DateTime? startDate, DateTime? endDate)
         {
@@ -56,7 +58,7 @@ namespace PennyMonster.Services
         }
         public async Task<TabDto> CreateTabAsync(Guid userId, TabCreateDto dto)
         {
-            var tab = new Tab(userId, dto.Name, dto.InitialAmount)
+            var tab = new Tab(userId, dto.Name, dto.InitialAmount, dto.DueDate)
             {
                 Description = dto.Description,
                 InterestRate = dto.InterestRate,
@@ -71,6 +73,8 @@ namespace PennyMonster.Services
 
             context.Tabs.Add(tab);
             await context.SaveChangesAsync();
+
+            logger.LogInformation("User {UserId} successfully created Tab {TabID}", userId, tab.Id);
 
             return new TabDto
             {
@@ -99,10 +103,12 @@ namespace PennyMonster.Services
 
             if (tab == null)
             {
+                logger.LogWarning("Delete failed: User {UserId} attempted to delete Tab {TabId}, but it was not found or access was denied.", userId, id);
                 return false;
             }
             context.Tabs.Remove(tab);
             await context.SaveChangesAsync();
+            logger.LogInformation("User {UserId} successfully deleted Tab {TabId}", userId, id);
             return true;
         }
 
@@ -140,7 +146,11 @@ namespace PennyMonster.Services
             var tab = await context.Tabs
                 .FirstOrDefaultAsync(t => t.Id == id && t.UserId == userId);
 
-            if (tab == null) return null;
+            if (tab == null)
+            {
+                logger.LogWarning("Delete failed: User {UserId} attempted to delete Tab {TabID}, but it was not found or access was denied.", userId, id);
+                return null;
+            }
 
             if (tab.InitialAmount != tabDto.InitialAmount)
             {
@@ -157,6 +167,8 @@ namespace PennyMonster.Services
             tab.Color=tabDto.Color;
 
             await context.SaveChangesAsync();
+
+            logger.LogInformation("User {UserId} successfully updated Tab {TabID}", userId, id);
 
             return new TabDto
             {
@@ -180,33 +192,63 @@ namespace PennyMonster.Services
         public async Task<bool> UpdateTabStatusAsync(Guid userId, Guid id, TabStatus newStatus)
         {
             var tab = await context.Tabs
-        .FirstOrDefaultAsync(t => t.Id == id && t.UserId == userId);
+                .FirstOrDefaultAsync(t => t.Id == id && t.UserId == userId);
 
-            if (tab == null) return false;
+            if (tab == null)
+            {
+                logger.LogWarning("Update status failed: User {UserId} attempted to modify Tab {TabId}, but it was not found or access was denied.", userId, id);
+                return false;
+            }
+
+            switch (newStatus)
+            {
+                case TabStatus.Cancelled:
+                    tab.Cancel();
+                    break;
+                case TabStatus.Frozen:
+                    tab.Freeze();
+                    break;
+                case TabStatus.Active:
+                    tab.Reactivate();
+                    break;
+                default:
+                    throw new BusinessRuleException($"Manual transition to {newStatus} is not allowed.");
+            }
+
+            await context.SaveChangesAsync();
+
+            logger.LogInformation("User {UserId} successfully changed Tab {TabId} status to {NewStatus}", userId, id, newStatus);
+
+            return true;
+        }
+        public async Task ProcessOverdueTabsAsync()
+        {
+            var today = DateTime.UtcNow;
 
             try
             {
-                switch (newStatus)
+                var overdueTabs = await context.Tabs
+                    .Where(t => t.Status == TabStatus.Active && t.DueDate < today)
+                    .ToListAsync();
+
+                if (!overdueTabs.Any())
                 {
-                    case TabStatus.Cancelled:
-                        tab.Cancel();
-                        break;
-                    case TabStatus.Frozen:
-                        tab.Freeze();
-                        break;
-                    case TabStatus.Active:
-                        tab.Reactivate();
-                        break;
-                    default:
-                        throw new ArgumentException("Manual transition to this status is not allowed.");
+                    logger.LogDebug("ProcessOverdueTabs executed: No tabs required updating.");
+                    return;
+                }
+
+                foreach (var tab in overdueTabs)
+                {
+                    tab.MarkAsOverdue();
                 }
 
                 await context.SaveChangesAsync();
-                return true;
+                logger.LogInformation("Successfully marked {Count} tabs as Overdue.", overdueTabs.Count);
             }
-            catch (InvalidOperationException)
+            catch (Exception ex)
             {
-                return false;
+                logger.LogError(ex, "A critical error occurred while processing overdue tabs.");
+                throw;
             }
         }
     }

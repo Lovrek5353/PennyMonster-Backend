@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using PennyMonster.DTOs;
 using PennyMonster.Services;
@@ -10,6 +11,7 @@ namespace PennyMonster.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[EnableRateLimiting("TokenLimit")]
 public class AuthController(IAuthService authService) : ControllerBase
 {
     [HttpPost("get-test-token")]

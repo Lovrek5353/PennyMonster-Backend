@@ -10,6 +10,7 @@ public class TransactionCreateDtoValidator : AbstractValidator<TransactionCreate
     private readonly PennyMonsterContext _context;
     public TransactionCreateDtoValidator(PennyMonsterContext context)
     {
+        _context = context;
         RuleFor(x => x.Amount)
             .GreaterThan(0)
             .WithMessage("Amount must be greater than zero. (Even PennyMonster can't process a $0 transaction!)");

@@ -10,7 +10,7 @@ public class Tab : BaseEntity
     public string Description { get; set; } = string.Empty;
 
     [Precision(18, 2)]
-    public decimal InitialAmount { get; private set; } = 0.00m; 
+    public decimal InitialAmount { get; private set; } = 0.00m;
 
     [Precision(18, 2)]
     public decimal OutstandingBalance { get; private set; } = 0.00m;
@@ -22,7 +22,7 @@ public class Tab : BaseEntity
     public DateTime DueDate { get; set; }
     public BillingFrequency BillingFrequency { get; set; }
     public string Lender { get; set; } = string.Empty;
-    public DateTime? TargetReachedDate { get; private set; } 
+    public DateTime? TargetReachedDate { get; private set; }
     [Range(0, 100)]
     public int PriorityLevel { get; set; }
     public string Color { get; set; } = string.Empty;
@@ -33,15 +33,21 @@ public class Tab : BaseEntity
 
     public ICollection<Transaction> Transactions { get; set; } = new List<Transaction>();
 
-    // --- 1. CONSTRUCTORS ---
     protected Tab() { }
-    public Tab(Guid userId, string name, decimal initialAmount)
+    public Tab(Guid userId, string name, decimal initialAmount, DateTime dueDate)
     {
         UserId = userId;
         Name = name;
         InitialAmount = initialAmount;
         OutstandingBalance = initialAmount;
         Status = TabStatus.Active;
+        DueDate = dueDate;
+    }
+
+    public Tab(TabStatus status, DateTime dueDate)
+    {
+        Status = status;
+        DueDate = dueDate;
     }
 
     private void EvaluateTargetStatus()
@@ -83,7 +89,7 @@ public class Tab : BaseEntity
     public void UpdatePayment(decimal oldAmount, decimal newAmount)
     {
         RevertPayment(oldAmount);
-        ApplyPayment(newAmount); 
+        ApplyPayment(newAmount);
     }
 
     public void AdjustInitialAmount(decimal newAmount)
@@ -142,6 +148,13 @@ public class Tab : BaseEntity
             {
                 Status = TabStatus.Active;
             }
+        }
+    }
+    public void MarkAsOverdue()
+    {
+        if (Status == TabStatus.Active)
+        {
+            Status = TabStatus.Overdue;
         }
     }
 }

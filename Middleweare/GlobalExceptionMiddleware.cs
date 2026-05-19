@@ -39,52 +39,43 @@ public class GlobalExceptionMiddleware
 
         switch (exception)
         {
-            // Case 1: Our Custom Business Rule Violations
-            // 100% safe to show the message because WE wrote it.
             case BusinessRuleException businessEx:
-                statusCode = (int)HttpStatusCode.BadRequest; // 400
+                statusCode = (int)HttpStatusCode.BadRequest;
                 title = "Business Rule Violation";
                 detail = businessEx.Message;
-                // We don't need to log this as an "Error" because it's just a user mistake, but you could log it as a Warning.
+                logger.LogWarning("Business rule violation: {ViolationDetail}", businessEx.Message);
                 break;
 
-            // Case 2: User cancelled the request mid-flight (e.g., closed the app)
             case OperationCanceledException:
-                statusCode = 499; // 499 Client Closed Request (Nginx standard)
+                statusCode = 499;
                 title = "Request Cancelled";
                 detail = "The request was cancelled by the client.";
-                // We purposely DO NOT log this as an error to prevent log spam!
-                logger.LogInformation("Request was cancelled by the user.");
+                logger.LogInformation("Request was cancelled by the client at {Path}.", context.Request.Path);
                 break;
 
-            // Case 3: Security / Permissions
             case UnauthorizedAccessException unauthEx:
-                statusCode = (int)HttpStatusCode.Forbidden; // 403
+                statusCode = (int)HttpStatusCode.Forbidden;
                 title = "Access Denied";
-                // SECURITY COMMENT: We purposely ignore unauthEx.Message here. 
-                // Exposing the exact reason for authorization failure can leak internal system details to attackers.
                 detail = "You do not have permission to access or modify this resource.";
                 logger.LogWarning("Unauthorized access attempt: {Message}", unauthEx.Message);
                 break;
 
             case DbUpdateConcurrencyException dbConcurrencyEx:
-                statusCode = (int)HttpStatusCode.Conflict; // 409
+                statusCode = (int)HttpStatusCode.Conflict;
                 title = "Data Conflict";
                 detail = "The resource was modified by another process. Please refresh and try again.";
-                logger.LogError(dbConcurrencyEx, "Concurrency exception occurred.");
+                logger.LogError(dbConcurrencyEx, "Concurrency exception occurred at {Path}.", context.Request.Path);
                 break;
 
             case DbUpdateException dbUpdateEx:
-                statusCode = (int)HttpStatusCode.BadRequest; // 400
+                statusCode = (int)HttpStatusCode.BadRequest;
                 title = "Database Update Error";
                 detail = "Could not save changes. Please ensure your data is valid and try again.";
-                logger.LogError(dbUpdateEx, "Database update failed.");
+                logger.LogError(dbUpdateEx, "Database update failed at {Path}.", context.Request.Path);
                 break;
 
-            // Default Case: True 500 server crashes
             default:
-                // Log the massive ugly error for us to fix later
-                logger.LogError(exception, "An unhandled exception occurred: {Message}", exception.Message);
+                logger.LogError(exception, "A critical unhandled exception occurred while accessing {Path}", context.Request.Path);
                 break;
         }
 
@@ -98,7 +89,6 @@ public class GlobalExceptionMiddleware
             Instance = context.Request.Path
         };
 
-        // Fix JSON Naming Policy (camelCase) so 'Title' becomes 'title', matching the rest of the API
         var jsonOptions = new JsonSerializerOptions
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase

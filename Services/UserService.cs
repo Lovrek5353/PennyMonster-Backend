@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using PennyMonster.Data;
 using PennyMonster.DTOs;
 using PennyMonster.Models;
@@ -6,7 +7,7 @@ using System.Security.Claims;
 
 namespace PennyMonster.Services
 {
-    public class UserService(PennyMonsterContext context, ICurrentUserService currentUserService) : IUserService
+    public class UserService(PennyMonsterContext context, ICurrentUserService currentUserService, ILogger<UserService> logger) : IUserService
     {
         public async Task<Guid> GetUserIdAsync()
         {
@@ -24,7 +25,10 @@ namespace PennyMonster.Services
         {
             var firebaseUid = currentUserService.FirebaseUid;
             if (string.IsNullOrEmpty(firebaseUid))
+            {
+                logger.LogWarning("SyncUser failed: UID not found in token for current request.");
                 throw new UnauthorizedAccessException("UID not found in token.");
+            }
 
             var principal = currentUserService.Principal;
             var email = principal?.FindFirstValue(ClaimTypes.Email) ?? "no-email@test.com";
@@ -32,9 +36,11 @@ namespace PennyMonster.Services
             var lastName = principal?.FindFirstValue("family_name") ?? "User";
 
             var user = await context.Users.FirstOrDefaultAsync(u => u.FirebaseUid == firebaseUid);
+            bool isNewUser = false;
 
             if (user == null)
             {
+                isNewUser = true;
                 user = new User
                 {
                     Id = Guid.NewGuid(),
@@ -58,9 +64,16 @@ namespace PennyMonster.Services
             try
             {
                 await context.SaveChangesAsync();
+
+                if (isNewUser)
+                {
+                    logger.LogInformation("New user registered successfully: InternalId {UserId}, FirebaseUid {FirebaseUid}", user.Id, firebaseUid);
+                }
             }
-            catch (DbUpdateException)
+            catch (DbUpdateException ex)
             {
+                logger.LogWarning(ex, "Concurrency issue during User Sync for FirebaseUid {FirebaseUid}. Falling back to existing database record.", firebaseUid);
+
                 context.Entry(user).State = EntityState.Detached;
                 user = await context.Users.AsNoTracking().FirstAsync(u => u.FirebaseUid == firebaseUid);
             }

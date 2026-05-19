@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using PennyMonster.Data;
 using PennyMonster.Models;
@@ -11,6 +12,7 @@ namespace PennyMonster.Controllers
     [Authorize]
     [ApiController]
     [Route("api/[controller]")]
+    [EnableRateLimiting("TokenLimit")]
     public class UsersController(IUserService userService) : ControllerBase
     {
         [HttpPost("sync")]

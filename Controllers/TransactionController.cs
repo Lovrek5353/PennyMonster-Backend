@@ -1,6 +1,7 @@
 ﻿using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using PennyMonster.DTOs;
 using PennyMonster.Services;
 
@@ -9,7 +10,8 @@ namespace PennyMonster.Controllers;
 [Authorize]
 [ApiController]
 [Route("api/[controller]")]
-public class TransactionsController(ITransactionService transactionService, IUserService currentUser) : ControllerBase
+[EnableRateLimiting("TokenLimit")]
+public class TransactionsController(ITransactionService transactionService, IUserService currentUser, ILogger<TransactionsController> logger) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> GetTransactions(
@@ -26,7 +28,14 @@ public class TransactionsController(ITransactionService transactionService, IUse
         if (page < 1) page = 1;
 
         var activeUserId = await currentUser.GetUserIdAsync();
-        if (activeUserId == Guid.Empty) return Unauthorized();
+
+        if (activeUserId == Guid.Empty)
+        {
+            logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                HttpContext.Connection.RemoteIpAddress);
+
+            return Unauthorized("User profile not synced.");
+        }
 
         var (items, totalCount) = await transactionService.GetTransactionsAsync(
             activeUserId, page, pageSize, tabId, categoryId, startDate, endDate, location, transactionIds);
@@ -48,7 +57,14 @@ public class TransactionsController(ITransactionService transactionService, IUse
     {
 
         var activeUserId = await currentUser.GetUserIdAsync();
-        if (activeUserId == Guid.Empty) return Unauthorized();
+
+        if (activeUserId == Guid.Empty)
+        {
+            logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                HttpContext.Connection.RemoteIpAddress);
+
+            return Unauthorized("User profile not synced.");
+        }
 
         dto.UserId = activeUserId;
 
@@ -68,7 +84,14 @@ public class TransactionsController(ITransactionService transactionService, IUse
     public async Task<IActionResult> DeleteTransaction(Guid id)
     {
         var activeUserId = await currentUser.GetUserIdAsync();
-        if (activeUserId == Guid.Empty) return Unauthorized();
+
+        if (activeUserId == Guid.Empty)
+        {
+            logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                HttpContext.Connection.RemoteIpAddress);
+
+            return Unauthorized("User profile not synced.");
+        }
 
         var wasDeleted = await transactionService.DeleteTransactionAsync(activeUserId, id);
         if (!wasDeleted)
@@ -83,7 +106,14 @@ public class TransactionsController(ITransactionService transactionService, IUse
     public async Task<IActionResult> UpdateTransaction(Guid id, [FromBody]TransactionUpdateDto dto)
     {
         var activeUserId = await currentUser.GetUserIdAsync();
-        if (activeUserId == Guid.Empty) return Unauthorized();
+
+        if (activeUserId == Guid.Empty)
+        {
+            logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                HttpContext.Connection.RemoteIpAddress);
+
+            return Unauthorized("User profile not synced.");
+        }
 
         var updatedTransaction=await transactionService.UpdateTransactionAsync(activeUserId,id, dto);
 
@@ -99,7 +129,14 @@ public class TransactionsController(ITransactionService transactionService, IUse
     public async Task<IActionResult> GetTransactionById(Guid id)
     {
         var activeUserId = await currentUser.GetUserIdAsync();
-        if (activeUserId == Guid.Empty) return Unauthorized();
+
+        if (activeUserId == Guid.Empty)
+        {
+            logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                HttpContext.Connection.RemoteIpAddress);
+
+            return Unauthorized("User profile not synced.");
+        }
 
         var transaction=await transactionService.GetTransactionByIdAsync(activeUserId, id);
 

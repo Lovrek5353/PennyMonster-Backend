@@ -1,5 +1,6 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi; 
@@ -7,7 +8,12 @@ using PennyMonster.Data;
 using PennyMonster.Middleware;
 using PennyMonster.Services;
 using PennyMonster.Validators;
+using PennyMonster.Workers;
+using Serilog;
+using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
+using System.Threading.RateLimiting;
 
 namespace PennyMonster
 {
@@ -16,6 +22,14 @@ namespace PennyMonster
         public static void Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
+
+            builder.Host.UseSerilog((context, loggerConfig) =>
+            {
+                loggerConfig
+                    .ReadFrom.Configuration(context.Configuration)
+                    .WriteTo.Console()
+                    .WriteTo.File("logs/log-.txt", rollingInterval: RollingInterval.Day);
+            });
 
             builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 .AddJwtBearer(options =>
@@ -89,7 +103,62 @@ namespace PennyMonster
                 });
 
             builder.Services.AddValidatorsFromAssemblyContaining<TransactionCreateDtoValidator>();
+            builder.Services.AddValidatorsFromAssemblyContaining<TabCreateDtoValidator>();
+            builder.Services.AddValidatorsFromAssemblyContaining<CategoryCreateDtoValidator>();
             builder.Services.AddAuthorization();
+
+
+            builder.Services.AddRateLimiter(options =>
+            {
+                options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+                options.OnRejected = async (context, token) =>
+                {
+                    context.HttpContext.Response.ContentType = "application/json";
+                    await context.HttpContext.Response.WriteAsync(
+                        "{\"status\": 429, \"title\": \"Too Many Requests\", \"detail\": \"You have exceeded your API limit. Please try again in a minute.\"}",
+                        cancellationToken: token);
+                };
+
+                options.AddPolicy("TokenLimit", httpContext =>
+                {
+                    var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                                 ?? httpContext.Connection.RemoteIpAddress?.ToString()
+                                 ?? "anonymous";
+
+                    return RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: userId,
+                        factory: partition => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 100,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                            QueueLimit = 0 
+                        });
+                });
+            });
+
+            var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+
+            builder.Services.AddHealthChecks()
+                .AddSqlServer(connectionString, name: "SQL Server");
+
+            builder.Services.AddHostedService<DailyStatusWorker>();
+
+
+            builder.Services.AddOutputCache(options =>
+            {
+                options.AddPolicy("UserIsolatedCache", policyBuilder =>
+                    policyBuilder
+                        .Expire(TimeSpan.FromSeconds(60)) 
+                                                          
+                        .VaryByValue(context =>
+                        {
+                            var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous";
+                            return new KeyValuePair<string, string>("UserId", userId);
+                        })
+                );
+            });
 
             var app = builder.Build();
 
@@ -101,10 +170,38 @@ namespace PennyMonster
 
             app.UseHttpsRedirection();
 
+            app.UseSerilogRequestLogging();
+
             app.UseMiddleware<GlobalExceptionMiddleware>();
 
             app.UseAuthentication();
             app.UseAuthorization();
+
+            app.UseRateLimiter();
+
+            app.UseOutputCache();
+
+            app.MapHealthChecks("/api/health", new HealthCheckOptions
+            {
+                ResponseWriter = async (context, report) =>
+                {
+                    context.Response.ContentType = "application/json";
+
+                    var response = new
+                    {
+                        Status = report.Status.ToString(),
+                        Checks = report.Entries.Select(e => new
+                        {
+                            Component = e.Key,
+                            Status = e.Value.Status.ToString(),
+                            Description = e.Value.Description
+                        }),
+                        Duration = report.TotalDuration
+                    };
+
+                    await context.Response.WriteAsync(JsonSerializer.Serialize(response));
+                }
+            });
 
             app.MapControllers();
 
