@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using PennyMonster.DTOs;
 using PennyMonster.Models;
 using PennyMonster.Services;
+using Serilog.Core;
 
 namespace PennyMonster.Controllers;
 
@@ -12,21 +13,40 @@ namespace PennyMonster.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [EnableRateLimiting("TokenLimit")]
-public class CategoriesController(ICategoryService categoryService, IUserService currentUser) : ControllerBase
+public class CategoriesController(ICategoryService categoryService, IUserService currentUser, ILogger<CategoriesController> logger) : ControllerBase
 {
     [HttpGet]
     [OutputCache(PolicyName = "UserIsolatedCache")]
-    public async Task<IActionResult> Get()
+    public async Task<IActionResult> Get
+        (
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] Guid? categoryID = null,
+        [FromQuery] string? name = null
+        )
     {
+        if (pageSize > 100) pageSize = 100;
+        if (page < 1) page = 1;
+
         var activeUserId = await currentUser.GetUserIdAsync();
 
         if (activeUserId == Guid.Empty)
         {
+            logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                HttpContext.Connection.RemoteIpAddress);
+
             return Unauthorized("User profile not synced.");
         }
 
-        var categories = await categoryService.GetCategoriesAsync(activeUserId);
-        return Ok(categories);
+        var (categories, totalCount) = await categoryService.GetCategoriesAsync(activeUserId, page, pageSize, categoryID, name);
+        return Ok(new
+        {
+            Items= categories,
+            TotalCount = totalCount,
+            PageNumber= page,
+            PageSize=pageSize,
+            TotalPages = (int)Math.Ceiling(totalCount / (double)pageSize)
+        });
     }
 
     // POST: api/categories
@@ -34,7 +54,13 @@ public class CategoriesController(ICategoryService categoryService, IUserService
     public async Task<IActionResult> Create([FromBody] CategoryCreateDto categoryDto)
     {
         var activeUserId= await currentUser.GetUserIdAsync();
-        if (activeUserId == Guid.Empty) return Unauthorized();
+        if (activeUserId == Guid.Empty)
+        {
+            logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                HttpContext.Connection.RemoteIpAddress);
+
+            return Unauthorized("User profile not synced.");
+        }
 
         var result = await categoryService.CreateCategoryAsync(activeUserId, categoryDto);
 
@@ -46,7 +72,13 @@ public class CategoriesController(ICategoryService categoryService, IUserService
     public async Task<IActionResult> Delete(Guid id)
     {
         var activeUserId = await currentUser.GetUserIdAsync();
-        if (activeUserId == Guid.Empty) return Unauthorized();
+        if (activeUserId == Guid.Empty)
+        {
+            logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                HttpContext.Connection.RemoteIpAddress);
+
+            return Unauthorized("User profile not synced.");
+        }
 
         var wasDeleted = await categoryService.DeleteCategoryAsync(id, activeUserId);
 
@@ -61,7 +93,13 @@ public class CategoriesController(ICategoryService categoryService, IUserService
     public async Task<IActionResult> Update(Guid id, [FromBody] CategoryUpdateDto dto)
     {
         var activeUserId = await currentUser.GetUserIdAsync();
-        if (activeUserId == Guid.Empty) return Unauthorized();
+        if (activeUserId == Guid.Empty)
+        {
+            logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                HttpContext.Connection.RemoteIpAddress);
+
+            return Unauthorized("User profile not synced.");
+        }
 
         var updatedCategory = await categoryService.UpdateCategoryAsync(id, activeUserId, dto);
 
@@ -77,7 +115,13 @@ public class CategoriesController(ICategoryService categoryService, IUserService
     public async Task<IActionResult> GetById(Guid id)
     {
         var activeUserId = await currentUser.GetUserIdAsync();
-        if (activeUserId == Guid.Empty) return Unauthorized();
+        if (activeUserId == Guid.Empty)
+        {
+            logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                HttpContext.Connection.RemoteIpAddress);
+
+            return Unauthorized("User profile not synced.");
+        }
 
         var category = await categoryService.GetCategoryByIdAsync(id, activeUserId);
 

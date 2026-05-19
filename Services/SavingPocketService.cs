@@ -3,10 +3,11 @@ using PennyMonster.Data;
 using PennyMonster.DTOs;
 using PennyMonster.Enums;
 using PennyMonster.Models;
+using Serilog.Core;
 
 namespace PennyMonster.Services
 {
-    public class SavingPocketService(PennyMonsterContext context) : ISavingPocketService
+    public class SavingPocketService(PennyMonsterContext context, ILogger<SavingPocketService> logger) : ISavingPocketService
     {
         public async Task<(IEnumerable<SavingPocketDto> Items, int TotalCount)> GetSavingPocketsAsync(
             Guid userId,
@@ -74,7 +75,7 @@ namespace PennyMonster.Services
 
         public async Task<SavingPocketDto> CreateSavingPocketAsync(Guid userId, SavingPocketCreateDto dto)
         {
-            var pocket = new SavingPocket(userId, dto.Name, dto.TargetAmount)
+            var pocket = new SavingPocket(userId, dto.Name, dto.TargetAmount, dto.TargetDate)
             {
                 Name = dto.Name,
                 Description = dto.Description,
@@ -87,6 +88,8 @@ namespace PennyMonster.Services
 
             context.SavingPockets.Add(pocket);
             await context.SaveChangesAsync();
+
+            logger.LogInformation("User {UserId} successfully created Saving Pocket {SavingPocketID}", userId, pocket.Id);
 
             return new SavingPocketDto
             {
@@ -112,10 +115,12 @@ namespace PennyMonster.Services
 
             if (pocket == null)
             {
+                logger.LogWarning("Delete failed: User {UserId} attempted to delete Saving Pocket {SavingPocketId}, but it was not found or access was denied.", userId, pocketId);
                 return false;
             }
             context.SavingPockets.Remove(pocket);
             await context.SaveChangesAsync();
+            logger.LogInformation("User {UserId} successfully deleted SavingPocket {SavingPocketId}", userId, pocketId);
             return true;
         }
 
@@ -124,7 +129,10 @@ namespace PennyMonster.Services
             var pocket = await context.SavingPockets
                 .FirstOrDefaultAsync(p => p.Id == pocketId && p.UserId == userId);
 
-            if (pocket == null) return null;
+            if (pocket == null)
+            {
+                return null;
+            }
 
             return new SavingPocketDto
             {
@@ -148,7 +156,11 @@ namespace PennyMonster.Services
             var pocket = await context.SavingPockets
                 .FirstOrDefaultAsync(p => p.Id == id && p.UserId == userId);
 
-            if (pocket == null) return null;
+            if (pocket == null)
+            {
+                logger.LogWarning("Update failed: User {UserId} attempted to update Saving Pocket {SavingPocketID}, but it was not found or access was denied.", userId, id);
+                return null;
+            }
 
             if(pocket.TargetAmount != dto.TargetAmount)
             {
@@ -165,6 +177,8 @@ namespace PennyMonster.Services
             pocket.MonthlyPayment= dto.MonthlyPayment;
 
             await context.SaveChangesAsync();
+
+            logger.LogInformation("User {UserId} successfully updated SavingPocket {SavingPocketID}", userId, id);
 
 
             return new SavingPocketDto
@@ -191,32 +205,30 @@ namespace PennyMonster.Services
 
             if (pocket == null)
             {
+                logger.LogWarning("Update status failed: User {UserId} attempted to modify SavingPocket {PocketId}, but it was not found.", userId, id);
                 return false;
             }
 
-            try
+            switch (newStatus)
             {
-                switch (newStatus)
-                {
-                    case SavingPocketStatus.Active:
-                        pocket.Resume();
-                        break;
-                    case SavingPocketStatus.Paused:
-                        pocket.Pause();
-                        break;
-                    case SavingPocketStatus.Cancelled:
-                        pocket.Cancel();
-                        break;
-                    default:
-                        throw new InvalidOperationException("Invalid status transition");
-                }
-                await context.SaveChangesAsync();
-                return true;
+                case SavingPocketStatus.Active:
+                    pocket.Resume();
+                    break;
+                case SavingPocketStatus.Paused:
+                    pocket.Pause();
+                    break;
+                case SavingPocketStatus.Cancelled:
+                    pocket.Cancel();
+                    break;
+                default:
+                    throw new InvalidOperationException($"Invalid status transition to {newStatus}");
             }
-            catch (Exception ex)
-            {
-                return false;
-            }
+
+            await context.SaveChangesAsync();
+
+            logger.LogInformation("User {UserId} successfully changed SavingPocket {PocketId} status to {NewStatus}", userId, id, newStatus);
+
+            return true;
         }
     }
 }

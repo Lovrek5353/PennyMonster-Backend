@@ -33,15 +33,21 @@ public class Tab : BaseEntity
 
     public ICollection<Transaction> Transactions { get; set; } = new List<Transaction>();
 
-    // --- 1. CONSTRUCTORS ---
     protected Tab() { }
-    public Tab(Guid userId, string name, decimal initialAmount)
+    public Tab(Guid userId, string name, decimal initialAmount, DateTime dueDate)
     {
         UserId = userId;
         Name = name;
         InitialAmount = initialAmount;
         OutstandingBalance = initialAmount;
         Status = TabStatus.Active;
+        DueDate = dueDate;
+    }
+
+    public Tab(TabStatus status, DateTime dueDate)
+    {
+        Status = status;
+        DueDate = dueDate;
     }
 
     private void EvaluateTargetStatus()

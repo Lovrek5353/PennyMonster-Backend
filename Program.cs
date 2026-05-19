@@ -28,7 +28,6 @@ namespace PennyMonster
                 loggerConfig
                     .ReadFrom.Configuration(context.Configuration)
                     .WriteTo.Console()
-                    // This creates a new file every day! (e.g., logs/log-20240401.txt)
                     .WriteTo.File("logs/log-.txt", rollingInterval: RollingInterval.Day);
             });
 
@@ -104,16 +103,15 @@ namespace PennyMonster
                 });
 
             builder.Services.AddValidatorsFromAssemblyContaining<TransactionCreateDtoValidator>();
+            builder.Services.AddValidatorsFromAssemblyContaining<TabCreateDtoValidator>();
+            builder.Services.AddValidatorsFromAssemblyContaining<CategoryCreateDtoValidator>();
             builder.Services.AddAuthorization();
 
-            // --- DEPENDENCY INJECTION ---
 
             builder.Services.AddRateLimiter(options =>
             {
-                // Return a 429 Too Many Requests status code
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
-                // What happens when a user gets blocked? We return a clean JSON message.
                 options.OnRejected = async (context, token) =>
                 {
                     context.HttpContext.Response.ContentType = "application/json";
@@ -122,10 +120,8 @@ namespace PennyMonster
                         cancellationToken: token);
                 };
 
-                // Create a policy named "TokenLimit"
                 options.AddPolicy("TokenLimit", httpContext =>
                 {
-                    // Try to get the UserId from the JWT. If they aren't logged in, fall back to their IP address.
                     var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
                                  ?? httpContext.Connection.RemoteIpAddress?.ToString()
                                  ?? "anonymous";
@@ -134,10 +130,10 @@ namespace PennyMonster
                         partitionKey: userId,
                         factory: partition => new FixedWindowRateLimiterOptions
                         {
-                            PermitLimit = 100, // Maximum 100 requests...
-                            Window = TimeSpan.FromMinutes(1), // ...per 1 minute
+                            PermitLimit = 100,
+                            Window = TimeSpan.FromMinutes(1),
                             QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-                            QueueLimit = 0 // Do not queue excess requests, reject them immediately
+                            QueueLimit = 0 
                         });
                 });
             });
@@ -152,7 +148,6 @@ namespace PennyMonster
 
             builder.Services.AddOutputCache(options =>
             {
-                // Create a specific policy named "UserIsolatedCache"
                 options.AddPolicy("UserIsolatedCache", policyBuilder =>
                     policyBuilder
                         .Expire(TimeSpan.FromSeconds(60)) 

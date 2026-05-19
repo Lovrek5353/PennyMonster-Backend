@@ -12,7 +12,7 @@ namespace PennyMonster.Controllers
     [ApiController]
     [Route("api/[controller]")]
     [EnableRateLimiting("TokenLimit")]
-    public class SavingPocketController(ISavingPocketService savingPocketService, IUserService currentUser) : ControllerBase
+    public class SavingPocketController(ISavingPocketService savingPocketService, IUserService currentUser, ILogger<SavingPocketController> logger) : ControllerBase
     {
         [HttpGet]
         [OutputCache(PolicyName = "UserIsolatedCache")]
@@ -31,7 +31,13 @@ namespace PennyMonster.Controllers
             if (page < 1) page = 1;
 
             var activeUserId = await currentUser.GetUserIdAsync();
-            if (activeUserId == Guid.Empty) return Unauthorized();
+            if (activeUserId == Guid.Empty)
+            {
+                logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                    HttpContext.Connection.RemoteIpAddress);
+
+                return Unauthorized("User profile not synced.");
+            }
 
             var (savingPockets, totalCount) = await savingPocketService.GetSavingPocketsAsync(
                 activeUserId, page, pageSize, pocketId, startDate, endDate, pocketIds);
@@ -50,7 +56,13 @@ namespace PennyMonster.Controllers
         public async Task<IActionResult> CreateSavingPocket([FromBody] SavingPocketCreateDto pocket)
         {
             var activeUserId = await currentUser.GetUserIdAsync();
-            if (activeUserId == Guid.Empty) return Unauthorized();
+            if (activeUserId == Guid.Empty)
+            {
+                logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                    HttpContext.Connection.RemoteIpAddress);
+
+                return Unauthorized("User profile not synced.");
+            }
 
             var result = await savingPocketService.CreateSavingPocketAsync(activeUserId, pocket);
             return Ok(result);
@@ -60,7 +72,13 @@ namespace PennyMonster.Controllers
         public async Task<IActionResult> DeleteSavingPocket(Guid id)
         {
             var activeUserId = await currentUser.GetUserIdAsync();
-            if (activeUserId == Guid.Empty) return Unauthorized();
+            if (activeUserId == Guid.Empty)
+            {
+                logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                    HttpContext.Connection.RemoteIpAddress);
+
+                return Unauthorized("User profile not synced.");
+            }
 
             var wasDeleted = await savingPocketService.DeleteSavingPocketAsync(activeUserId, id);
             if (!wasDeleted)
@@ -73,7 +91,13 @@ namespace PennyMonster.Controllers
         public async Task<IActionResult> UpdateSavingPocket(Guid id, [FromBody] SavingPocketUpdateDto dto)
         {
             var activeUserId = await currentUser.GetUserIdAsync();
-            if (activeUserId == Guid.Empty) return Unauthorized();
+            if (activeUserId == Guid.Empty)
+            {
+                logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                    HttpContext.Connection.RemoteIpAddress);
+
+                return Unauthorized("User profile not synced.");
+            }
 
             var updatedSavingPocket = await savingPocketService.UpdateSavingPocketAsync(activeUserId, id, dto);
             if (updatedSavingPocket == null)
@@ -87,7 +111,13 @@ namespace PennyMonster.Controllers
         public async Task<IActionResult> GetSavingPocketById(Guid id)
         {
             var activeUserId = await currentUser.GetUserIdAsync();
-            if (activeUserId == Guid.Empty) return Unauthorized();
+            if (activeUserId == Guid.Empty)
+            {
+                logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                    HttpContext.Connection.RemoteIpAddress);
+
+                return Unauthorized("User profile not synced.");
+            }
 
             var savingPocket = await savingPocketService.GetSavingPocketByIdAsync(activeUserId, id);
             if (savingPocket == null)
@@ -101,7 +131,13 @@ namespace PennyMonster.Controllers
         public async Task<IActionResult> UpdateSavingPocketStatus(Guid id, [FromBody] SavingPocketStatus newStatus)
         {
             var activeUserId = await currentUser.GetUserIdAsync();
-            if (activeUserId == Guid.Empty) return Unauthorized();
+            if (activeUserId == Guid.Empty)
+            {
+                logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                    HttpContext.Connection.RemoteIpAddress);
+
+                return Unauthorized("User profile not synced.");
+            }
             var wasUpdated = await savingPocketService.UpdateSavingPocketStatusAsync(activeUserId, id, newStatus);
             if (!wasUpdated)
             {

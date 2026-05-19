@@ -13,7 +13,7 @@ namespace PennyMonster.Controllers
     [ApiController]
     [Route("api/[controller]")]
     [EnableRateLimiting("TokenLimit")]
-    public class TabController(ITabService tabService, IUserService currentUser): ControllerBase
+    public class TabController(ITabService tabService, IUserService currentUser, ILogger<TabController> logger) : ControllerBase
     {
         [HttpGet]
         [OutputCache(PolicyName = "UserIsolatedCache")]
@@ -29,7 +29,13 @@ namespace PennyMonster.Controllers
             if (pageNumber < 1) pageNumber = 1;
 
             var activeUserId=await currentUser.GetUserIdAsync();
-            if (activeUserId == Guid.Empty) return Unauthorized();
+            if (activeUserId == Guid.Empty)
+            {
+                logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                    HttpContext.Connection.RemoteIpAddress);
+
+                return Unauthorized("User profile not synced.");
+            }
 
             var (tabItems, totalCount) = await tabService.GetTabsAsync(activeUserId, pageNumber, pageSize, startDate, endDate);
 
@@ -47,7 +53,13 @@ namespace PennyMonster.Controllers
         public async Task<IActionResult> CreateTab([FromBody] TabCreateDto tab)
         {
             var activeUserId = await currentUser.GetUserIdAsync();
-            if (activeUserId == Guid.Empty) return Unauthorized();
+            if (activeUserId == Guid.Empty)
+            {
+                logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                    HttpContext.Connection.RemoteIpAddress);
+
+                return Unauthorized("User profile not synced.");
+            }
 
             var result=await tabService.CreateTabAsync(activeUserId, tab);
             return Ok(result);
@@ -57,7 +69,13 @@ namespace PennyMonster.Controllers
         public async Task<IActionResult> DeleteTab(Guid id)
         {
             var activeUserId = await currentUser.GetUserIdAsync();
-            if (activeUserId == Guid.Empty) return Unauthorized();
+            if (activeUserId == Guid.Empty)
+            {
+                logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                    HttpContext.Connection.RemoteIpAddress);
+
+                return Unauthorized("User profile not synced.");
+            }
 
             var wasDeleted=await tabService.DeleteTabAsync(activeUserId, id);
 
@@ -72,7 +90,13 @@ namespace PennyMonster.Controllers
         public async Task<IActionResult> UpdateTab(Guid id, [FromBody] TabUpdateDto dto)
         {
             var activeUserId = await currentUser.GetUserIdAsync();
-            if (activeUserId == Guid.Empty) return Unauthorized();
+            if (activeUserId == Guid.Empty)
+            {
+                logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                    HttpContext.Connection.RemoteIpAddress);
+
+                return Unauthorized("User profile not synced.");
+            }
 
             var updatedTab = await tabService.UpdateTabAsync(activeUserId, id, dto);
 
@@ -88,7 +112,13 @@ namespace PennyMonster.Controllers
         public async Task<IActionResult> GetTabById(Guid id)
         {
             var activeUserId = await currentUser.GetUserIdAsync();
-            if (activeUserId == Guid.Empty) return Unauthorized();
+            if (activeUserId == Guid.Empty)
+            {
+                logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                    HttpContext.Connection.RemoteIpAddress);
+
+                return Unauthorized("User profile not synced.");
+            }
 
             var tab= await tabService.GetTabByIdAsync(activeUserId, id);
             if (tab == null)
@@ -101,7 +131,13 @@ namespace PennyMonster.Controllers
         public async Task<IActionResult> UpdateStatus(Guid id, [FromBody] TabStatus newStatus)
         {
             var activeUserId = await currentUser.GetUserIdAsync();
-            if (activeUserId == Guid.Empty) return Unauthorized();
+            if (activeUserId == Guid.Empty)
+            {
+                logger.LogWarning("Valid JWT provided, but UserId could not be extracted. IP: {IpAddress}",
+                    HttpContext.Connection.RemoteIpAddress);
+
+                return Unauthorized("User profile not synced.");
+            }
             var success = await tabService.UpdateTabStatusAsync(activeUserId, id, newStatus);
 
             if (!success)

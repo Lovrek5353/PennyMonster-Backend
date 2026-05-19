@@ -6,7 +6,7 @@ using PennyMonster.Models;
 
 namespace PennyMonster.Services;
 
-public class TransactionService(PennyMonsterContext context) : ITransactionService
+public class TransactionService(PennyMonsterContext context, ILogger<TransactionService> logger) : ITransactionService
 {
     public async Task<(IEnumerable<TransactionDto> Items, int TotalCount)> GetTransactionsAsync(
         Guid userId,
@@ -98,6 +98,8 @@ public class TransactionService(PennyMonsterContext context) : ITransactionServi
         context.Transactions.Add(transaction);
         await context.SaveChangesAsync();
 
+        logger.LogInformation("User {UserId} successfully created Transaction {TransactionId}", userId, transaction.Id);
+
         return new TransactionDto
         {
             Id = transaction.Id,
@@ -123,6 +125,7 @@ public class TransactionService(PennyMonsterContext context) : ITransactionServi
 
         if(transaction == null)
         {
+            logger.LogWarning("Delete failed: User {UserId} attempted to delete Transaction {TransactionId}, but it was not found or access was denied.", userId, transactionId);
             return false;
         }
 
@@ -137,6 +140,9 @@ public class TransactionService(PennyMonsterContext context) : ITransactionServi
 
         context.Transactions.Remove(transaction);
         await context.SaveChangesAsync();
+
+        logger.LogInformation("User {UserId} successfully deleted Transaction {TransactionId}", userId, transactionId);
+
         return true;
     }
 
@@ -145,12 +151,19 @@ public class TransactionService(PennyMonsterContext context) : ITransactionServi
         var transaction = await context.Transactions
             .FirstOrDefaultAsync(t => t.Id == transactionId && t.UserId == userId);
 
-        if (transaction == null) return null;
+        if (transaction == null)
+        {
+            logger.LogWarning("Update failed: User {UserId} attempted to update Transaction {TransactionId}, but it was not found or access was denied.", userId, transactionId);
+            return null;
+        }
 
         bool tabChanged = transaction.TabId != transactionDto.TabId;
 
         if (tabChanged)
         {
+            logger.LogInformation(
+        "User {UserId} is moving Transaction {TransactionId} from Tab {OldTabId} to Tab {NewTabId}",
+        userId, transactionId, transaction.TabId, transactionDto.TabId);
             if (transaction.TabId.HasValue)
             {
                 var oldTab = await context.Tabs.FindAsync(transaction.TabId.Value);
@@ -184,6 +197,9 @@ public class TransactionService(PennyMonsterContext context) : ITransactionServi
         transaction.SubscriptionId=transactionDto.SubscriptionId;
 
         await context.SaveChangesAsync();
+
+
+        logger.LogInformation("User {UserId} successfully updated Transaction {TransactionId}", userId, transactionId);
 
         return new TransactionDto
         {
